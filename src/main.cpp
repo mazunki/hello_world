@@ -53,8 +53,8 @@ static inline void incremental_growth() {
     auto t_free1 = stamp::now();
 
     auto t_alloc = std::chrono::duration_cast<std::chrono::nanoseconds>(t_alloc1 - t_alloc0).count();
-    auto t_use   = std::chrono::duration_cast<std::chrono::nanoseconds>(t_use1  - t_use0  ).count();
-    auto t_free  = std::chrono::duration_cast<std::chrono::nanoseconds>(t_free1  - t_free0 ).count();
+    auto t_use   = std::chrono::duration_cast<std::chrono::nanoseconds>(t_use1  - t_use0).count();
+    auto t_free  = std::chrono::duration_cast<std::chrono::nanoseconds>(t_free1  - t_free0).count();
 
     std::println("{};{};{};{}", size, t_alloc, t_use, t_free);
   }
