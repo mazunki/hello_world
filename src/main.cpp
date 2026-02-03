@@ -6,6 +6,8 @@
 #include <os>
 #endif
 
+#include "buddy.hpp"
+
 #define SAMPLES  8
 #define ROUNDS   10
 using stamp = std::chrono::steady_clock;
@@ -24,6 +26,8 @@ static inline void thanks(T* addr, size_t bytes) {
 }
 
 static inline void incremental_growth() {
+  std::println("alloc_size;t_alloc_ns;t_use_ns;t_free_ns");
+
   for (int mult = 0; mult < 24; ++mult) {  // 2^24 = 16 MiB
     std::size_t size = std::size_t{1} << mult;
     std::size_t number = size / sizeof(T);
@@ -60,11 +64,59 @@ static inline void incremental_growth() {
   }
 }
 
-int main() {
-  std::println("alloc_size;t_alloc_ns;t_use_ns;t_free_ns");
-  for (int i = 0; i < ROUNDS; ++i) {
-    incremental_growth();
+static inline void test_buddy_vector(mem_config cfg) {
+  buddy_resource buddy(cfg, {.min_block=64});
+
+  for (int mult = 0; mult < 22; ++mult) {  // 2^24 = 16 MiB
+    std::pmr::vector<int> v(&buddy);
+
+    std::size_t size = std::size_t{1} << mult;
+    std::size_t number = size / sizeof(T);
+
+    auto t_clear0 = stamp::now();
+    v.clear();
+    auto t_clear1 = stamp::now();
+
+    auto t_reserve0 = stamp::now();
+    v.reserve(size);
+    auto t_reserve1 = stamp::now();
+
+    auto t_push0 = stamp::now();
+    for (size_t i=0; i < number; ++i) {
+      v.push_back(i);
+    }
+    auto t_push1 = stamp::now();
+
+    auto t_clear  = std::chrono::duration_cast<std::chrono::nanoseconds>(t_clear1 - t_clear0).count();
+    auto t_reserve  = std::chrono::duration_cast<std::chrono::nanoseconds>(t_reserve1 - t_reserve0).count();
+    auto t_push  = std::chrono::duration_cast<std::chrono::nanoseconds>(t_push1 - t_push0).count();
+
+    auto capacity = v.capacity();
+
+    std::println("2^{};{};{};{};{};{}", mult, number, t_clear, t_reserve, t_push, capacity);
   }
+}
+
+int main() {
+  size_t sz = 1 << 25; // 2^25 = 32 MiB
+  void *p = mmap(nullptr, sz, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+
+  auto start = reinterpret_cast<uintptr_t>(p);
+  auto end = start + sz;
+
+  mem_config cfg{
+    .region = mem_region{ .start=start, .end=end },
+    .overbooking = false,
+  };
+
+  {
+    std::println("mult;alloc_count;t_clear;t_reserve;t_push;capacity");
+    for (int r = 0; r < ROUNDS; ++r) {
+      test_buddy_vector(cfg);
+    }
+  }
+
+  munmap(p, sz);
 
   std::println();
 #ifndef LINUX
